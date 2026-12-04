@@ -1,0 +1,6 @@
+{
+  "name": "From Data to Dollars — Insurance Charge Predictor",
+  "description": "Guided data science and regression modeling workbench for predicting health insurance charges using Scikit-learn workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
