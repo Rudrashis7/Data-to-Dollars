@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  AdminPricingConfig,
   ClientProfile,
   FeatureConfig,
   InsuranceRecord,
@@ -22,12 +23,18 @@ import {
   DEFAULT_HYPERPARAMS,
   trainInsuranceModel,
 } from './ml/regression';
+import {
+  applyAdminPricingRules,
+  cloneAdminPricingConfig,
+  DEFAULT_ADMIN_PRICING_CONFIG,
+} from './ml/adminPricing';
 import { TopBar } from './components/TopBar';
 import { GuidedBanner, GuidedMilestone } from './components/GuidedBanner';
 import { ExplorationView } from './components/ExplorationView';
 import { FeatureEngineeringView } from './components/FeatureEngineeringView';
 import { ModelLabView } from './components/ModelLabView';
 import { DiagnosticsView } from './components/DiagnosticsView';
+import { AdminControlsView } from './components/AdminControlsView';
 import { ClientPricerView } from './components/ClientPricerView';
 
 const INITIAL_DATASET = generateInsuranceDataset(1338, 42);
@@ -107,6 +114,9 @@ export default function App() {
   ]);
   const [activeModelId, setActiveModelId] = useState<string>(INITIAL_MODEL.id);
   const [savedQuotes, setSavedQuotes] = useState<SavedQuote[]>(INITIAL_QUOTES);
+  const [adminConfig, setAdminConfig] = useState<AdminPricingConfig>(() =>
+    cloneAdminPricingConfig(DEFAULT_ADMIN_PRICING_CONFIG),
+  );
 
   // Track real milestone completion
   const [exploredData, setExploredData] = useState(false);
@@ -227,15 +237,40 @@ export default function App() {
   }, [records, featureConfig, hyperparams]);
 
   const handleSaveQuote = useCallback(
-    (clientName: string, profile: ClientProfile, marginPercent: number) => {
-      const prediction = activeModel.predict(profile);
+    (
+      clientName: string,
+      profile: ClientProfile,
+      marginPercent: number,
+      manualOverrideAnnual: number | null,
+    ) => {
+      const basePrediction = activeModel.predict(profile);
+      const adjusted = applyAdminPricingRules(
+        basePrediction,
+        profile,
+        adminConfig,
+        {
+          adminLoadOverridePercent: marginPercent,
+          manualOverrideAnnual,
+        },
+      );
       const quote: SavedQuote = {
         id: `q-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         clientName,
         profile: { ...profile },
         modelName: activeModel.name,
         marginPercent,
-        prediction,
+        prediction: {
+          ...basePrediction,
+          predictedCharge: adjusted.finalAnnualCharge,
+          lowerBound: adjusted.lowerBound,
+          upperBound: adjusted.upperBound,
+          monthlyPremium: adjusted.monthlyPremium,
+          riskTier: adjusted.riskTier,
+        },
+        pricingMode: adjusted.mode,
+        mlPredictedCharge: adjusted.mlPredictedCharge,
+        isManualOverride: adjusted.isManualOverride,
+        manualOverrideAnnual: adjusted.manualOverrideAnnual,
         createdAt: new Date().toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
@@ -244,7 +279,7 @@ export default function App() {
       setSavedQuotes((prev) => [quote, ...prev]);
       setCreatedQuoteCount((c) => c + 1);
     },
-    [activeModel],
+    [activeModel, adminConfig],
   );
 
   const handleDeleteQuote = useCallback((id: string) => {
@@ -336,7 +371,6 @@ export default function App() {
 
         {activeStage === 'model' && (
           <ModelLabView
-            featureConfig={featureConfig}
             hyperparams={hyperparams}
             activeModel={activeModel}
             leaderboard={leaderboard}
@@ -355,11 +389,27 @@ export default function App() {
           />
         )}
 
+        {activeStage === 'admin' && (
+          <AdminControlsView
+            savedConfig={adminConfig}
+            activeModel={activeModel}
+            onSaveConfig={(next) => setAdminConfig(cloneAdminPricingConfig(next))}
+            onResetDefaults={() =>
+              setAdminConfig(
+                cloneAdminPricingConfig(DEFAULT_ADMIN_PRICING_CONFIG),
+              )
+            }
+            onProceedToPricer={() => setActiveStage('pricer')}
+          />
+        )}
+
         {activeStage === 'pricer' && (
           <ClientPricerView
             activeModel={activeModel}
+            adminConfig={adminConfig}
             savedQuotes={savedQuotes}
             selectedClient={selectedClient}
+            onOpenAdminControls={() => setActiveStage('admin')}
             onSaveQuote={handleSaveQuote}
             onDeleteQuote={handleDeleteQuote}
           />

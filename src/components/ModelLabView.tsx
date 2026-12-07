@@ -1,15 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, Download, Play, Layers } from 'lucide-react';
+import { Play, Layers } from 'lucide-react';
 import {
-  FeatureConfig,
   ModelAlgorithm,
   ModelHyperparams,
   TrainedModelResult,
 } from '../types/insurance';
-import { generateNotebookJson, generatePythonScript } from '../ml/pythonCodeGen';
 
 interface ModelLabViewProps {
-  featureConfig: FeatureConfig;
   hyperparams: ModelHyperparams;
   activeModel: TrainedModelResult;
   leaderboard: TrainedModelResult[];
@@ -48,7 +44,6 @@ const ALGORITHMS: {
 ];
 
 export function ModelLabView({
-  featureConfig,
   hyperparams,
   activeModel,
   leaderboard,
@@ -58,33 +53,6 @@ export function ModelLabView({
   onSelectActiveModel,
   onProceedToDiagnostics,
 }: ModelLabViewProps) {
-  const [copied, setCopied] = useState(false);
-
-  const pythonScript = useMemo(
-    () => generatePythonScript(featureConfig, hyperparams),
-    [featureConfig, hyperparams],
-  );
-
-  const handleCopyPython = async () => {
-    try {
-      await navigator.clipboard.writeText(pythonScript);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Fallback ignored if clipboard blocked
-    }
-  };
-
-  const handleDownloadNotebook = () => {
-    const content = generateNotebookJson(featureConfig, hyperparams);
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'predicting_insurance_charges.ipynb';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const updateParam = <K extends keyof ModelHyperparams>(
     key: K,
@@ -407,51 +375,6 @@ export function ModelLabView({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Live Scikit-learn Python Code */}
-      <div className="bg-slate-900 text-slate-100 rounded-lg border border-slate-800 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-white">
-              Synchronized Python & Scikit-learn Pipeline
-            </h2>
-            <p className="text-xs text-slate-400">
-              Reflects your current feature engineering, train_test_split, and
-              estimator hyperparameters.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyPython}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md transition-colors whitespace-nowrap"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-teal-400" aria-hidden="true" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Copy Code</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadNotebook}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-teal-400 hover:bg-teal-300 rounded-md transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Download .ipynb</span>
-            </button>
-          </div>
-        </div>
-        <pre className="p-5 overflow-x-auto text-xs leading-relaxed font-mono text-slate-200">
-          <code>{pythonScript}</code>
-        </pre>
       </div>
     </div>
   );

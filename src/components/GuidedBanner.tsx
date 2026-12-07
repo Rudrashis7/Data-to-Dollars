@@ -47,11 +47,17 @@ const STAGE_HEADERS: Record<
     subtitle:
       'Validate holdout predictions, inspect residual variance, and quantify actuarial cost drivers.',
   },
-  pricer: {
+  admin: {
     number: '05.',
+    title: 'Admin Pricing & Underwriting Controls',
+    subtitle:
+      'Configure hybrid or pure manual rate tables, risk surcharges, regional multipliers, and tier thresholds.',
+  },
+  pricer: {
+    number: '06.',
     title: 'Client Premium Pricer',
     subtitle:
-      'Simulate personalized insurance quotes with dollar-level risk attribution and margin control.',
+      'Simulate personalized insurance quotes combining ML estimates, admin underwriting rules, and margin control.',
   },
 };
 

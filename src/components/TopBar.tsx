@@ -10,6 +10,7 @@ const NAV_ITEMS: { id: WorkspaceStage; label: string }[] = [
   { id: 'features', label: 'Features' },
   { id: 'model', label: 'Model Lab' },
   { id: 'diagnostics', label: 'Diagnostics' },
+  { id: 'admin', label: 'Admin Controls' },
   { id: 'pricer', label: 'Client Pricer' },
 ];
 
@@ -19,7 +20,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="md:sticky md:top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
         <button
           type="button"
           onClick={() => onSelectStage('exploration')}
@@ -30,7 +31,7 @@ export function TopBar({
 
         <nav
           aria-label="Project stages"
-          className="hidden md:flex items-center gap-6"
+          className="hidden md:flex items-center gap-4 lg:gap-6"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeStage === item.id;

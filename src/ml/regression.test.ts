@@ -14,6 +14,12 @@ import {
   trainInsuranceModel,
   trainTestSplit,
 } from './regression';
+import {
+  applyAdminPricingRules,
+  cloneAdminPricingConfig,
+  DEFAULT_ADMIN_PRICING_CONFIG,
+  evaluateRiskTier,
+} from './adminPricing';
 import { generatePythonScript } from './pythonCodeGen';
 
 test('generateInsuranceDataset produces 1338 realistic deterministic records with names', () => {
@@ -210,4 +216,89 @@ test('generatePythonScript reflects active model and interaction features', () =
   });
   assert.ok(script.includes('GradientBoostingRegressor'));
   assert.ok(script.includes('smoker_x_bmi'));
+});
+
+test('applyAdminPricingRules in Hybrid mode applies flat fees, bracket, obesity, smoker %, dependents, regional multiplier, global %, and load', () => {
+  const ds = generateInsuranceDataset(400, 42);
+  const model = trainInsuranceModel(ds, DEFAULT_FEATURE_CONFIG, DEFAULT_HYPERPARAMS);
+  const profile = {
+    age: 48,
+    sex: 'male' as const,
+    bmi: 32.5,
+    children: 2,
+    smoker: 'yes' as const,
+    region: 'southeast' as const,
+  };
+  const mlPred = model.predict(profile);
+
+  // Neutral defaults match ML output
+  const neutral = applyAdminPricingRules(mlPred, profile, DEFAULT_ADMIN_PRICING_CONFIG);
+  assert.equal(neutral.finalAnnualCharge, Number(mlPred.predictedCharge.toFixed(2)));
+  assert.equal(neutral.adminAdjustments.length, 0);
+
+  // Custom Hybrid rules
+  const custom = cloneAdminPricingConfig(DEFAULT_ADMIN_PRICING_CONFIG);
+  custom.baseFlatAdjustment = 500;
+  custom.ageBrackets[2].multiplier = 1.1; // 45-59 bracket
+  custom.ageBrackets[2].surcharge = 400;
+  custom.obeseSurcharge = 1200;
+  custom.smokerSurchargeType = 'percent';
+  custom.smokerSurchargeValue = 10;
+  custom.perDependentFee = 350;
+  custom.regionMultipliers.southeast = 1.05;
+  custom.globalAdjustmentPercent = 5;
+  custom.monthlyAdminLoadPercent = 15;
+
+  const res = applyAdminPricingRules(mlPred, profile, custom);
+  assert.equal(res.mode, 'hybrid');
+  assert.equal(res.adminAdjustments.length, 7);
+  assert.ok(res.finalAnnualCharge > mlPred.predictedCharge);
+  const sumFromStart =
+    res.startingRate + res.adminAdjustments.reduce((s, a) => s + a.amount, 0);
+  assert.ok(Math.abs(sumFromStart - res.finalAnnualCharge) < 0.05);
+  assert.equal(
+    res.monthlyPremium,
+    Number(((res.finalAnnualCharge * 1.15) / 12).toFixed(2)),
+  );
+});
+
+test('applyAdminPricingRules supports Pure Manual rate table, custom risk tier thresholds, and manual final override', () => {
+  const ds = generateInsuranceDataset(400, 42);
+  const model = trainInsuranceModel(ds, DEFAULT_FEATURE_CONFIG, DEFAULT_HYPERPARAMS);
+  const profile = {
+    age: 34,
+    sex: 'female' as const,
+    bmi: 24.1,
+    children: 1,
+    smoker: 'no' as const,
+    region: 'northeast' as const,
+  };
+  const mlPred = model.predict(profile);
+
+  const manualCfg = cloneAdminPricingConfig(DEFAULT_ADMIN_PRICING_CONFIG);
+  manualCfg.mode = 'manual';
+  manualCfg.manualBaseRate = 5000;
+  manualCfg.baseFlatAdjustment = 500;
+  manualCfg.perDependentFee = 600;
+  manualCfg.regionMultipliers.northeast = 1.1; // (5000 + 500 + 600) * 1.1 = 6710
+  manualCfg.elevatedRiskThreshold = 6000;
+  manualCfg.highRiskThreshold = 15000;
+  manualCfg.monthlyAdminLoadPercent = 10;
+
+  const manualRes = applyAdminPricingRules(mlPred, profile, manualCfg);
+  assert.equal(manualRes.mode, 'manual');
+  assert.equal(manualRes.startingRate, 5000);
+  assert.equal(manualRes.finalAnnualCharge, 6710);
+  assert.equal(manualRes.riskTier, 'Elevated');
+  assert.equal(manualRes.monthlyPremium, Number(((6710 * 1.1) / 12).toFixed(2)));
+
+  // Direct individual quote override triggers High Risk threshold
+  const overridden = applyAdminPricingRules(mlPred, profile, manualCfg, {
+    manualOverrideAnnual: 18000,
+  });
+  assert.equal(overridden.isManualOverride, true);
+  assert.equal(overridden.preOverrideAnnualCharge, 6710);
+  assert.equal(overridden.finalAnnualCharge, 18000);
+  assert.equal(overridden.riskTier, 'High Risk');
+  assert.equal(evaluateRiskTier(5999, manualCfg), 'Standard');
 });

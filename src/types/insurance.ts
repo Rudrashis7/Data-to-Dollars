@@ -114,6 +114,60 @@ export interface TrainedModelResult {
   predict: (client: ClientProfile) => ClientPredictionResult;
 }
 
+export type AdminPricingMode = 'hybrid' | 'manual';
+export type SmokerSurchargeType = 'flat' | 'percent';
+
+export interface AgeBracketRule {
+  id: string;
+  label: string;
+  minAge: number;
+  maxAge: number | null;
+  multiplier: number;
+  surcharge: number;
+}
+
+export interface AdminPricingConfig {
+  mode: AdminPricingMode;
+  manualBaseRate: number;
+  baseFlatAdjustment: number;
+  globalAdjustmentPercent: number;
+  monthlyAdminLoadPercent: number;
+  smokerSurchargeType: SmokerSurchargeType;
+  smokerSurchargeValue: number;
+  obeseBmiThreshold: number;
+  obeseSurcharge: number;
+  ageBrackets: AgeBracketRule[];
+  perDependentFee: number;
+  regionMultipliers: Record<Region, number>;
+  elevatedRiskThreshold: number;
+  highRiskThreshold: number;
+}
+
+export interface AdminAdjustmentStep {
+  key: string;
+  label: string;
+  detail: string;
+  amount: number;
+}
+
+export interface AdminAdjustedPricingResult {
+  mode: AdminPricingMode;
+  mlPredictedCharge: number;
+  startingRate: number;
+  startingLabel: string;
+  adminAdjustments: AdminAdjustmentStep[];
+  totalAdminDelta: number;
+  preOverrideAnnualCharge: number;
+  manualOverrideAnnual: number | null;
+  isManualOverride: boolean;
+  finalAnnualCharge: number;
+  lowerBound: number;
+  upperBound: number;
+  monthlyPremium: number;
+  adminLoadPercent: number;
+  riskTier: 'Standard' | 'Elevated' | 'High Risk';
+}
+
 export interface SavedQuote {
   id: string;
   clientName: string;
@@ -121,6 +175,10 @@ export interface SavedQuote {
   modelName: string;
   marginPercent: number;
   prediction: ClientPredictionResult;
+  pricingMode?: AdminPricingMode;
+  mlPredictedCharge?: number;
+  isManualOverride?: boolean;
+  manualOverrideAnnual?: number | null;
   createdAt: string;
 }
 
@@ -168,4 +226,6 @@ export type WorkspaceStage =
   | 'features'
   | 'model'
   | 'diagnostics'
+  | 'admin'
   | 'pricer';
+
